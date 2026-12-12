@@ -41,7 +41,14 @@ def main() -> None:
     for q in questions:
         gold = con.execute(q["gold_sql"]).fetchall()
         start = time.time()
-        result = agent.ask(q["question"])
+        try:
+            result = agent.ask(q["question"])
+        except Exception as err:  # one API error should not end the whole evaluation
+            print(f"{q['id']} ERROR {err}")
+            records.append({"id": q["id"], "question": q["question"], "passed": False, "answer": "",
+                            "final_sql": None, "n_queries": 0, "n_failed_queries": 0, "steps": 0,
+                            "tokens": 0, "seconds": round(time.time() - start, 1), "error": str(err)[:300]})
+            continue
         ok_queries = [x for x in result.queries if "error" not in x.result]
         final = ok_queries[-1].result["rows"] if ok_queries else None
         passed = final is not None and results_match([list(r) for r in gold], final)

@@ -91,7 +91,7 @@ class SQLAgent:
                 result.input_tokens += getattr(usage, "input_tokens", 0) or 0
                 result.output_tokens += getattr(usage, "output_tokens", 0) or 0
 
-            content = [_block_to_param(b) for b in response.content]
+            content = [c for c in (_block_to_param(b) for b in response.content) if c is not None]
             messages.append({"role": "assistant", "content": content})
 
             tool_calls = [b for b in content if b["type"] == "tool_use"]
@@ -128,15 +128,16 @@ class SQLAgent:
         return result
 
 
-def _block_to_param(block: Any) -> dict[str, Any]:
+def _block_to_param(block: Any) -> dict[str, Any] | None:
     """Convert an SDK response block (or a plain dict in tests) to a request-ready dict."""
     if isinstance(block, dict):
-        return block
+        return block if block.get("type") != "text" or (block.get("text") or "").strip() else None
     if block.type == "text":
-        return {"type": "text", "text": block.text}
+        # The API rejects empty text blocks, so they are dropped from the history.
+        return {"type": "text", "text": block.text} if block.text and block.text.strip() else None
     if block.type == "tool_use":
         return {"type": "tool_use", "id": block.id, "name": block.name, "input": block.input}
-    return {"type": "text", "text": ""}
+    return None
 
 
 def history_from_turns(turns: list[tuple[str, str]]) -> list[dict[str, Any]]:

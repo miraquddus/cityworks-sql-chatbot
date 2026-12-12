@@ -75,3 +75,14 @@ def test_follow_up_questions_include_history(con):
     SQLAgent(client, con, model="test-model").ask("Which ward had most?", history)
     roles = [m["role"] for m in client.requests[0]["messages"]]
     assert roles == ["user", "assistant", "user"]
+
+
+def test_empty_text_blocks_are_not_sent_back(con):
+    client = FakeClient([
+        response(text_block(""), tool_block("SELECT count(*) FROM workorders")),
+        response(text_block("There are 8 work orders.")),
+    ])
+    SQLAgent(client, con, model="test-model").ask("How many?")
+    assistant_turn = client.requests[1]["messages"][-2]
+    assert assistant_turn["role"] == "assistant"
+    assert [b["type"] for b in assistant_turn["content"]] == ["tool_use"]

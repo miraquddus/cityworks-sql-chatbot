@@ -38,6 +38,8 @@ flowchart LR
 python eval/run_eval.py          # writes eval/results.json and eval/RESULTS.md
 ```
 
+Or run it on GitHub: **Actions → eval → Run workflow** (needs the `ANTHROPIC_API_KEY` repository secret). The results are committed back to `eval/`.
+
 ## Tests
 
 There are 61 `pytest` tests, and they run in CI on every push without an API key. A fake Anthropic client replays scripted responses against a small synthetic database. The tests cover:

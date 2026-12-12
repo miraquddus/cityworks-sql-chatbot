@@ -33,3 +33,24 @@ def results_match(gold_rows: list[list[Any]], pred_rows: list[list[Any]], decima
         else:
             return False
     return True
+
+
+def result_contains(gold_rows: list[list[Any]], pred_rows: list[list[Any]], decimals: int = 1) -> bool:
+    """True if every gold row appears in the prediction, under some mapping of gold columns
+    to prediction columns. Lets a correct answer pass when the bot also returned context,
+    such as the runners-up in a "which is highest" question."""
+    from itertools import permutations
+
+    if not gold_rows:
+        return True
+    if not pred_rows:
+        return False
+    k, m = len(gold_rows[0]), len(pred_rows[0])
+    if k > m:
+        return False
+    gold = Counter(tuple(_norm(v, decimals) for v in r) for r in gold_rows)
+    for cols in permutations(range(m), k):
+        pred = Counter(tuple(_norm(r[c], decimals) for c in cols) for r in pred_rows)
+        if all(pred[row] >= n for row, n in gold.items()):
+            return True
+    return False

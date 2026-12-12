@@ -32,7 +32,7 @@ flowchart LR
 
 `eval/questions.json` has **20 questions with hand-written gold SQL**: counts, medians, percentages, joins to the date table, rankings and data-quality questions.
 
-`eval/run_eval.py` asks the bot each question and scores **execution accuracy**: whether the bot's final query returns the same values as the gold query. The comparison works column by column, ignores row order and column names, allows extra columns and rounds to one decimal. It also records failed queries, model calls and tokens per question.
+`eval/run_eval.py` asks the bot each question and reports two scores. **Strict execution accuracy** checks whether the bot's final query returns exactly the gold rows. **Answer contained** checks whether the gold answer appears in any of the bot's query results, which allows for extra context such as runners-up. The comparison works column by column, ignores row order and column names, allows extra columns and rounds to one decimal. It also records failed queries, model calls and tokens per question.
 
 ```bash
 python eval/run_eval.py          # writes eval/results.json and eval/RESULTS.md

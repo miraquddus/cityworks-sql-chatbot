@@ -10,6 +10,8 @@ on:
       - "src/sqlbot/agent.py"
       - "src/sqlbot/schema.py"
       - "eval/questions.json"
+      - "eval/compare.py"
+      - "eval/run_eval.py"
       - ".github/workflows/eval.yml"
 permissions:
   contents: write

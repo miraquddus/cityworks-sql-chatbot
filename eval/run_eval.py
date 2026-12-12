@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from compare import results_match  # noqa: E402
+from compare import result_contains, results_match  # noqa: E402
 
 from sqlbot.agent import DEFAULT_MODEL, SQLAgent, make_client  # noqa: E402
 from sqlbot.db import DEFAULT_DB, connect_readonly  # noqa: E402
@@ -45,18 +45,23 @@ def main() -> None:
             result = agent.ask(q["question"])
         except Exception as err:  # one API error should not end the whole evaluation
             print(f"{q['id']} ERROR {err}")
-            records.append({"id": q["id"], "question": q["question"], "passed": False, "answer": "",
+            records.append({"id": q["id"], "question": q["question"], "passed": False,
+                            "answer_in_results": False, "answer": "",
                             "final_sql": None, "n_queries": 0, "n_failed_queries": 0, "steps": 0,
                             "tokens": 0, "seconds": round(time.time() - start, 1), "error": str(err)[:300]})
             continue
         ok_queries = [x for x in result.queries if "error" not in x.result]
         final = ok_queries[-1].result["rows"] if ok_queries else None
-        passed = final is not None and results_match([list(r) for r in gold], final)
+        gold_rows = [list(r) for r in gold]
+        passed = final is not None and results_match(gold_rows, final)
+        contained = any(result_contains(gold_rows, x.result["rows"]) for x in ok_queries)
         records.append({
             "id": q["id"],
             "question": q["question"],
             "passed": passed,
+            "answer_in_results": contained,
             "answer": result.answer,
+            "all_sql": [x.sql for x in result.queries],
             "final_sql": ok_queries[-1].sql if ok_queries else None,
             "n_queries": len(result.queries),
             "n_failed_queries": len(result.queries) - len(ok_queries),
@@ -64,7 +69,7 @@ def main() -> None:
             "tokens": result.input_tokens + result.output_tokens,
             "seconds": round(time.time() - start, 1),
         })
-        print(f"{q['id']} {'PASS' if passed else 'FAIL'}  {q['question']}")
+        print(f"{q['id']} {'PASS' if passed else 'FAIL'} {'IN' if contained else '--'}  {q['question']}")
 
     n_pass = sum(r["passed"] for r in records)
     summary = {
@@ -72,13 +77,15 @@ def main() -> None:
         "n_questions": len(records),
         "n_passed": n_pass,
         "execution_accuracy": round(n_pass / len(records), 3) if records else None,
+        "n_answer_in_results": sum(r["answer_in_results"] for r in records),
+        "answer_in_results_rate": round(sum(r["answer_in_results"] for r in records) / len(records), 3) if records else None,
         "mean_steps": round(sum(r["steps"] for r in records) / len(records), 2),
         "mean_tokens": round(sum(r["tokens"] for r in records) / len(records)),
         "records": records,
     }
     (HERE / "results.json").write_text(json.dumps(summary, indent=2))
     (HERE / "RESULTS.md").write_text(_markdown(summary))
-    print(f"\nExecution accuracy: {n_pass}/{len(records)} ({summary['execution_accuracy']:.0%})")
+    print(f"\nStrict: {n_pass}/{len(records)}; contained: {summary['n_answer_in_results']}/{len(records)}")
 
 
 def _markdown(s: dict) -> str:
@@ -86,16 +93,18 @@ def _markdown(s: dict) -> str:
         "# Evaluation results",
         "",
         f"Model: `{s['model']}`  ",
-        f"Execution accuracy: **{s['n_passed']}/{s['n_questions']} "
+        f"Strict execution accuracy (final query returns exactly the gold rows): **{s['n_passed']}/{s['n_questions']} "
         f"({s['execution_accuracy']:.0%})**  ",
+        f"Gold answer contained in the bot's query results: **{s['n_answer_in_results']}/{s['n_questions']} "
+        f"({s['answer_in_results_rate']:.0%})**  ",
         f"Mean model calls per question: {s['mean_steps']} · mean tokens: {s['mean_tokens']:,}",
         "",
-        "| ID | Result | Question | Queries (failed) |",
-        "|---|---|---|---|",
+        "| ID | Strict | Contained | Question | Queries (failed) |",
+        "|---|---|---|---|---|",
     ]
     for r in s["records"]:
         lines.append(
-            f"| {r['id']} | {'✅' if r['passed'] else '❌'} | {r['question']} | "
+            f"| {r['id']} | {'✅' if r['passed'] else '❌'} | {'✅' if r['answer_in_results'] else '❌'} | {r['question']} | "
             f"{r['n_queries']} ({r['n_failed_queries']}) |"
         )
     return "\n".join(lines) + "\n"

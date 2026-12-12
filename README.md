@@ -34,6 +34,8 @@ flowchart LR
 
 `eval/run_eval.py` asks the bot each question and reports two scores. **Strict execution accuracy** checks whether the bot's final query returns exactly the gold rows. **Answer contained** checks whether the gold answer appears in any of the bot's query results, which allows for extra context such as runners-up. The comparison works column by column, ignores row order and column names, allows extra columns and rounds to one decimal. It also records failed queries, model calls and tokens per question.
 
+**Results (`claude-sonnet-5-5`, Dec 2026):** the gold answer appeared in the bot's query results for **18 of 20 questions (90%)**. Strict execution accuracy was **11 of 20**, because the bot often returns useful context the gold query doesn't have, such as the runners-up in a "which ward has the most" question. I reviewed the two misses by hand. In one, the bot excluded canceled orders from a backlog count, following the business rule in its prompt (11,061 against the gold 11,063). In the other, it computed the right percentage (99.1%) in its written answer instead of in SQL. Each question used 2.1 model calls and about 1,200 tokens on average. Full table: [`eval/RESULTS.md`](eval/RESULTS.md).
+
 ```bash
 python eval/run_eval.py          # writes eval/results.json and eval/RESULTS.md
 ```

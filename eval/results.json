@@ -1,250 +1,336 @@
 {
   "model": "claude-sonnet-5-5",
   "n_questions": 20,
-  "n_passed": 13,
-  "execution_accuracy": 0.65,
+  "n_passed": 11,
+  "execution_accuracy": 0.55,
+  "n_answer_in_results": 18,
+  "answer_in_results_rate": 0.9,
   "mean_steps": 2.1,
-  "mean_tokens": 1233,
+  "mean_tokens": 1214,
   "records": [
     {
       "id": "q01",
       "question": "How many work orders are in the dataset?",
       "passed": true,
-      "answer": "The dataset has **583,011 work orders**, and every `workorder_id` is unique. They were initiated between 1 Oct 2022 and 9 Nov 2026.\n\nCaveat: that total includes 13,196 canceled orders. Excluding them leaves 569,815, which is the right base for performance metrics.",
-      "final_sql": "SELECT COUNT(*) AS total, COUNT(DISTINCT workorder_id) AS distinct_ids, SUM(CAST(is_canceled AS INT)) AS canceled, SUM(CAST((date_key > CAST('2026-11-09' AS DATE)) AS INT)) AS after_extract FROM workorders LIMIT 200",
+      "answer_in_results": true,
+      "answer": "The dataset has 583,011 work orders, and each has a unique ID. They were initiated between 1 Oct 2022 and 9 Nov 2026.\n\nCaveat: 13,196 of these are canceled. Excluding them leaves 569,815, which is the base to use for performance metrics.",
+      "all_sql": [
+        "SELECT COUNT(*) AS n, COUNT(DISTINCT workorder_id) AS d, SUM(CAST(is_canceled AS INT)) AS canceled, MIN(date_key) AS mn, MAX(date_key) AS mx FROM workorders LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS n, COUNT(DISTINCT workorder_id) AS d, SUM(CAST(is_canceled AS INT)) AS canceled, MIN(date_key) AS mn, MAX(date_key) AS mx FROM workorders LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 744,
-      "seconds": 2.5
+      "tokens": 664,
+      "seconds": 1.9
     },
     {
       "id": "q02",
       "question": "How many work orders are in the open backlog?",
       "passed": true,
-      "answer": "The open backlog is **39,171 work orders**. That's every order with lifecycle = 'Open', excluding 2 that are also flagged as canceled. Those open orders average about 317 days old as of the 9 Nov 2026 extract.\n\nCaveat: the 2 open orders flagged as canceled contradict each other, so I excluded them. Including them would make the count 39,173.",
-      "final_sql": "SELECT COUNT(*) AS total_open, COUNT(*) FILTER(WHERE is_canceled) AS canceled_open, COUNT(*) FILTER(WHERE NOT is_canceled) AS open_noncanceled, ROUND(AVG(age_days_at_extract), 1) AS avg_age FROM workorders WHERE lifecycle = 'Open' LIMIT 200",
+      "answer_in_results": true,
+      "answer": "The open backlog is **39,171 work orders**. That is the 39,173 orders with lifecycle = 'Open', minus 2 that are flagged as canceled. The median open order is 150 days old, and the oldest is 1,500 days.\n\nCaveat: the 2 canceled-but-open orders suggest a small status inconsistency. If you count every lifecycle = 'Open' row without excluding canceled ones, you get 39,173.",
+      "all_sql": [
+        "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE NOT is_canceled) AS non_canceled, COUNT(*) FILTER(WHERE dq_category_missing OR dq_priority_missing OR dq_ward_invalid) AS dqflag, MIN(age_days_at_extract) AS mn, MEDIAN(age_days_at_extract) AS med, MAX(age_days_at_extract) AS mx FROM workorders WHERE lifecycle = 'Open' LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE NOT is_canceled) AS non_canceled, COUNT(*) FILTER(WHERE dq_category_missing OR dq_priority_missing OR dq_ward_invalid) AS dqflag, MIN(age_days_at_extract) AS mn, MEDIAN(age_days_at_extract) AS med, MAX(age_days_at_extract) AS mx FROM workorders WHERE lifecycle = 'Open' LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 817,
-      "seconds": 2.4
+      "tokens": 987,
+      "seconds": 3.2
     },
     {
       "id": "q03",
       "question": "How many open work orders are more than a year old?",
-      "passed": true,
-      "answer": "**11,061** open work orders are more than a year old, meaning more than 365 days old at the 9 Nov 2026 extract. That is about 28% of the 39,173 open orders. I excluded 2 orders that are flagged as canceled even though their lifecycle is \"Open\", so the count including them would be 11,063.",
-      "final_sql": "SELECT COUNT(*) AS n, COUNT(*) FILTER(WHERE age_days_at_extract > 365) AS over_year, COUNT(*) FILTER(WHERE age_days_at_extract > 365 AND NOT is_canceled) AS over_year_notcanc, COUNT(*) FILTER(WHERE age_days_at_extract >= 365) AS gte FROM workorders WHERE lifecycle = 'Open' LIMIT 200",
+      "passed": false,
+      "answer_in_results": false,
+      "answer": "There are 11,061 open work orders more than a year old (over 365 days at the 9 Nov 2026 extract). That is about 28% of the 39,171 open, non-canceled orders.\n\nCaveat: the extract contains date_key values up to November 2026, so the age figures depend on the stated extract date of 9 Nov 2026.",
+      "all_sql": [
+        "SELECT COUNT(*) AS n_open, COUNT(*) FILTER(WHERE age_days_at_extract > 365) AS over_1yr, COUNT(*) FILTER(WHERE age_days_at_extract > 365 AND is_canceled) AS canceled_over, COUNT(*) FILTER(WHERE age_days_at_extract IS NULL) AS null_age FROM workorders WHERE lifecycle = 'Open' AND NOT is_canceled LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS n_open, COUNT(*) FILTER(WHERE age_days_at_extract > 365) AS over_1yr, COUNT(*) FILTER(WHERE age_days_at_extract > 365 AND is_canceled) AS canceled_over, COUNT(*) FILTER(WHERE age_days_at_extract IS NULL) AS null_age FROM workorders WHERE lifecycle = 'Open' AND NOT is_canceled LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 958,
-      "seconds": 2.6
+      "tokens": 926,
+      "seconds": 2.5
     },
     {
       "id": "q04",
       "question": "How many work orders were marked completed but never closed?",
       "passed": true,
-      "answer": "**204,708 work orders** (about 35% of the 583,011 total) were marked completed but never formally closed. Their lifecycle is \"Completed\", and the data-quality flag `dq_completed_never_closed` gives the same count.\n\nOf these, 200,745 (about 98%) are VENDOR UTILITY MARKING orders, which nearly always stop at Completed. Without that work type, only about 4,000 orders are in this state.",
-      "final_sql": "SELECT COUNT(*) FILTER(WHERE lifecycle = 'Completed') AS completed_lifecycle, COUNT(*) FILTER(WHERE dq_completed_never_closed) AS dq_flag, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND work_type = 'VENDOR UTILITY MARKING') AS completed_vum, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND is_canceled) AS completed_canceled, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND dq_completed_never_closed) AS \"both\", COUNT(*) AS total FROM workorders LIMIT 200",
+      "answer_in_results": true,
+      "answer": "There are **204,708 work orders** marked completed but never closed. That is about 35% of the 583,011 total. The `Completed` lifecycle state and the `dq_completed_never_closed` flag give the same count.\n\nCaveat: 200,745 of these (about 98%) are VENDOR UTILITY MARKING orders, which almost always stop at Completed. Without them, only about 4,000 orders are in this state.",
+      "all_sql": [
+        "SELECT COUNT(*) FILTER(WHERE lifecycle = 'Completed') AS completed_lifecycle, COUNT(*) FILTER(WHERE dq_completed_never_closed) AS dq_flag, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND is_canceled) AS completed_canceled, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND work_type = 'VENDOR UTILITY MARKING') AS completed_vum, COUNT(*) AS total FROM workorders LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) FILTER(WHERE lifecycle = 'Completed') AS completed_lifecycle, COUNT(*) FILTER(WHERE dq_completed_never_closed) AS dq_flag, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND is_canceled) AS completed_canceled, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND work_type = 'VENDOR UTILITY MARKING') AS completed_vum, COUNT(*) AS total FROM workorders LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1200,
+      "tokens": 1086,
       "seconds": 3.4
     },
     {
       "id": "q05",
       "question": "How many work orders were canceled?",
       "passed": true,
-      "answer": "**13,194 work orders were canceled**, which is about 2.3% of the 583,011 total. That count uses the lifecycle and status fields, which agree with each other.\n\nCaveat: the `is_canceled` flag marks 13,196 orders, so 2 orders are flagged as canceled but have a different lifecycle. If you filter on the flag instead, you'll get a count that's 2 higher.",
-      "final_sql": "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE is_canceled) AS canceled_flag, COUNT(*) FILTER(WHERE lifecycle = 'Canceled') AS canceled_lifecycle, COUNT(*) FILTER(WHERE status_clean = 'Canceled') AS canceled_status, COUNT(*) FILTER(WHERE is_canceled AND lifecycle <> 'Canceled') AS mismatch FROM workorders LIMIT 200",
+      "answer_in_results": true,
+      "answer": "**13,194 work orders (about 2.3% of 583,011) have a Canceled status.** The `is_canceled` flag marks 13,196, because 2 orders carry the flag without a Canceled lifecycle or status.\n\nCaveat: canceled orders are excluded from performance metrics, so use this count only for volume questions.",
+      "all_sql": [
+        "SELECT COUNT(*) AS total, SUM(CAST(is_canceled AS INT)) AS canceled_flag, SUM(CAST((lifecycle = 'Canceled') AS INT)) AS lc_canceled, SUM(CAST((status_clean = 'Canceled') AS INT)) AS st_canceled, SUM(CAST((is_canceled AND lifecycle <> 'Canceled') AS INT)) AS mismatch1, SUM(CAST((NOT is_canceled AND lifecycle = 'Canceled') AS INT)) AS mismatch2 FROM workorders LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS total, SUM(CAST(is_canceled AS INT)) AS canceled_flag, SUM(CAST((lifecycle = 'Canceled') AS INT)) AS lc_canceled, SUM(CAST((status_clean = 'Canceled') AS INT)) AS st_canceled, SUM(CAST((is_canceled AND lifecycle <> 'Canceled') AS INT)) AS mismatch1, SUM(CAST((NOT is_canceled AND lifecycle = 'Canceled') AS INT)) AS mismatch2 FROM workorders LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 959,
-      "seconds": 2.7
+      "tokens": 1057,
+      "seconds": 3.3
     },
     {
       "id": "q06",
       "question": "What is the median number of days to close a pothole street repair?",
-      "passed": true,
-      "answer": "The median time to close a POTHOLE STREET REPAIR work order is about **2.2 days**. This covers 12,978 closed, non-canceled orders. The mean is 3.4 days and the 90th percentile is 6.6 days, so a few slow orders pull the average up.\n\nCaveat: this counts only orders that were formally closed. About 60 of the 13,038 pothole street repair orders are not closed, and they are left out. I also didn't include the related work types \"POTHOLE ALLEY REPAIR\", \"STREET REPAIR AM\" and \"STREET REPAIR SBM\".",
-      "final_sql": "SELECT COUNT(*) AS n, MEDIAN(cycle_days) AS med, AVG(cycle_days) AS av, QUANTILE_CONT(cycle_days, 0.9) AS p90, SUM(cycle_days IS NULL) AS nulls FROM workorders WHERE work_type = 'POTHOLE STREET REPAIR' AND lifecycle = 'Closed' AND NOT is_canceled LIMIT 200",
-      "n_queries": 2,
+      "passed": false,
+      "answer_in_results": true,
+      "answer": "The median time to close a POTHOLE STREET REPAIR work order is about 2.18 days. That is based on 12,978 closed, non-canceled orders. The work type has 13,038 orders in total.\n\nThe figure uses only Closed orders, because `cycle_days` exists only for those. Alley pothole repairs are a separate work type, with a median of about 2.07 days, and I left them out.",
+      "all_sql": [
+        "SELECT work_type, COUNT(*) AS n, COUNT(*) FILTER(WHERE lifecycle = 'Closed' AND NOT is_canceled) AS closed, MEDIAN(cycle_days) FILTER(WHERE lifecycle = 'Closed' AND NOT is_canceled) AS med FROM workorders WHERE UPPER(work_type) LIKE '%POTHOLE%' GROUP BY 1 LIMIT 200"
+      ],
+      "final_sql": "SELECT work_type, COUNT(*) AS n, COUNT(*) FILTER(WHERE lifecycle = 'Closed' AND NOT is_canceled) AS closed, MEDIAN(cycle_days) FILTER(WHERE lifecycle = 'Closed' AND NOT is_canceled) AS med FROM workorders WHERE UPPER(work_type) LIKE '%POTHOLE%' GROUP BY 1 LIMIT 200",
+      "n_queries": 1,
       "n_failed_queries": 0,
-      "steps": 3,
-      "tokens": 2012,
-      "seconds": 4.3
+      "steps": 2,
+      "tokens": 924,
+      "seconds": 2.9
     },
     {
       "id": "q07",
       "question": "Which ward has the most work orders, and how many?",
       "passed": false,
-      "answer": "**Ward 4 has the most work orders, with 92,074.** Ward 5 is next with 79,183, then Ward 3 with 77,733.\n\nThese counts include canceled orders. Ward 4 has 1,170 canceled orders, so excluding them wouldn't change the ranking. A further 4,727 orders have no valid ward and aren't counted in any ward.",
+      "answer_in_results": true,
+      "answer": "**Ward 4** has the most work orders, with 92,074. Ward 5 is next at 79,183, then Ward 3 at 77,733.\n\nThese counts include canceled orders. Ward 4 would still be first if you excluded them. A further 4,727 orders have no ward because the ward value was invalid, and they aren't counted in any ward above.",
+      "all_sql": [
+        "SELECT ward, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders GROUP BY ward ORDER BY n DESC LIMIT 200"
+      ],
       "final_sql": "SELECT ward, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders GROUP BY ward ORDER BY n DESC LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 876,
-      "seconds": 2.1
+      "tokens": 868,
+      "seconds": 2.2
     },
     {
       "id": "q08",
       "question": "What are the 5 most common work types and their counts?",
       "passed": true,
-      "answer": "The 5 most common work types, out of 583,011 work orders, are:\n\n| Work type | Count | Share |\n|---|---|---|\n| VENDOR UTILITY MARKING | 202,569 | 34.7% |\n| PRUNING | 75,546 | 13.0% |\n| LIGHTING UNIT - WITH CURRENT | 39,959 | 6.9% |\n| SIGNWORKS JOB \u2013 CHILD (FABRICATION) | 26,293 | 4.5% |\n| PLANTING | 25,658 | 4.4% |\n\nCaveat: these counts include canceled orders. Vendor utility marking alone is about a third of all volume, and nearly all of those orders stop at \"Completed\", so it can distort closure-rate figures.",
-      "final_sql": "SELECT work_type, COUNT(*) AS n, ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct FROM workorders GROUP BY 1 ORDER BY n DESC LIMIT 5",
+      "answer_in_results": true,
+      "answer": "The five most common work types, out of 583,011 work orders, are:\n\n| Work type | Orders | Share |\n|---|---|---|\n| VENDOR UTILITY MARKING | 202,569 | 34.7% |\n| PRUNING | 75,546 | 13.0% |\n| LIGHTING UNIT - WITH CURRENT | 39,959 | 6.9% |\n| SIGNWORKS JOB \u2013 CHILD (FABRICATION) | 26,293 | 4.5% |\n| PLANTING | 25,658 | 4.4% |\n\nCaveat: these counts include canceled orders. Vendor utility marking alone is about a third of all orders, and nearly all of them stop at \"Completed\" without being closed. That will skew any closure-rate figure you build on these counts.",
+      "all_sql": [
+        "SELECT work_type, COUNT(*) AS n, ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct FROM workorders GROUP BY work_type ORDER BY n DESC LIMIT 5"
+      ],
+      "final_sql": "SELECT work_type, COUNT(*) AS n, ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct FROM workorders GROUP BY work_type ORDER BY n DESC LIMIT 5",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1037,
+      "tokens": 1053,
       "seconds": 3.0
     },
     {
       "id": "q09",
       "question": "What percentage of closed work orders were closed within 7 days? Give one overall number.",
       "passed": true,
-      "answer": "**About 38.6%** of closed work orders were closed within 7 days (125,693 of 325,925 closed, non-canceled orders with a recorded close time).\n\nCaveat: 4 closed orders have no `cycle_days` value. I left them out of the 7-day count, and including them in the denominator doesn't change the rounded figure. Vendor utility marking orders are about 35% of all orders and nearly all stop at Completed, so they barely appear in this closed-order group. The figure therefore mostly reflects other work types.",
-      "final_sql": "SELECT COUNT(*) AS n, SUM(CASE WHEN cycle_days <= 7 THEN 1 ELSE 0 END) AS w7, ROUND(100.0 * SUM(CASE WHEN cycle_days <= 7 THEN 1 ELSE 0 END) / COUNT(*), 2) AS pct, SUM(CASE WHEN cycle_days IS NULL THEN 1 ELSE 0 END) AS nulls FROM workorders WHERE lifecycle = 'Closed' AND NOT is_canceled LIMIT 200",
+      "answer_in_results": true,
+      "answer": "**38.6%** of closed work orders were closed within 7 days (125,693 of 325,925 closed orders that have a cycle time).\n\nCaveat: 4 closed orders have no `cycle_days` value, so I left them out of the calculation. Vendor utility marking orders (about 35% of all orders) mostly stop at \"Completed\" and never reach \"Closed\". They are largely missing from this closed-order base, so this figure doesn't describe them.",
+      "all_sql": [
+        "SELECT COUNT(*) AS n, SUM(CASE WHEN cycle_days <= 7 THEN 1 ELSE 0 END) AS w7, 100.0 * SUM(CASE WHEN cycle_days <= 7 THEN 1 ELSE 0 END) / COUNT(*) AS pct, SUM(CASE WHEN cycle_days IS NULL THEN 1 ELSE 0 END) AS nulls FROM workorders WHERE lifecycle = 'Closed' AND NOT is_canceled LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS n, SUM(CASE WHEN cycle_days <= 7 THEN 1 ELSE 0 END) AS w7, 100.0 * SUM(CASE WHEN cycle_days <= 7 THEN 1 ELSE 0 END) / COUNT(*) AS pct, SUM(CASE WHEN cycle_days IS NULL THEN 1 ELSE 0 END) AS nulls FROM workorders WHERE lifecycle = 'Closed' AND NOT is_canceled LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1227,
-      "seconds": 4.2
+      "tokens": 1114,
+      "seconds": 3.1
     },
     {
       "id": "q10",
       "question": "How many work orders were initiated in each fiscal year?",
       "passed": false,
-      "answer": "Work orders initiated per fiscal year (Oct\u2013Sep), canceled orders included:\n\n| Fiscal year | Work orders |\n|---|---|\n| FY2023 (Oct 2022\u2013Sep 2023) | 144,623 |\n| FY2024 | 195,150 |\n| FY2025 | 129,129 |\n| FY2026 | 101,800 |\n| FY2027 (1 Oct\u20139 Nov 2026 only) | 12,309 |\n\nThese add up to all 583,011 orders. Canceled orders are included in these counts. They number about 13,200 in total, and FY2023 has the most at 6,142.\n\nCaveat: FY2027 is only about 5.5 weeks of data, so it isn't comparable to the full years. The FY2026 figure also includes orders dated up to the 9 Nov 2026 extract date. Because the extract date falls within FY2027, I haven't checked whether FY2026 is complete.",
-      "final_sql": "SELECT COUNT(*) AS total, SUM(CASE WHEN d.date_key IS NULL THEN 1 ELSE 0 END) AS unmatched, SUM(CASE WHEN w.date_key > CAST('2026-11-09' AS DATE) THEN 1 ELSE 0 END) AS future FROM workorders AS w LEFT JOIN dates AS d ON w.date_key = d.date_key LIMIT 200",
+      "answer_in_results": true,
+      "answer": "Work orders initiated per fiscal year (Oct\u2013Sep), including canceled orders:\n\n| Fiscal year | Work orders |\n|---|---|\n| FY2023 (from 1 Oct 2022) | 144,623 |\n| FY2024 | 195,150 |\n| FY2025 | 129,129 |\n| FY2026 | 101,800 |\n| FY2027 (to 9 Nov 2026) | 12,309 |\n\nThese add up to 583,011, which is every row in the table.\n\nCaveat: FY2027 is only about 5 weeks long (the extract date is 9 Nov 2026), so don't compare it with the full years. FY2024 is also unusually high. Since about 35% of orders are vendor utility markings, a change in how many of those were logged could explain part of the swings between years. I didn't check that.",
+      "all_sql": [
+        "SELECT d.fiscal_year, COUNT(*) AS n, SUM(CASE WHEN w.is_canceled THEN 1 ELSE 0 END) AS canceled, MIN(w.date_key) AS mn, MAX(w.date_key) AS mx FROM workorders AS w JOIN dates AS d ON w.date_key = d.date_key GROUP BY 1 ORDER BY 1 LIMIT 200",
+        "SELECT COUNT(*) AS total, SUM(CASE WHEN date_key > CAST('2026-11-09' AS DATE) THEN 1 ELSE 0 END) AS future FROM workorders LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS total, SUM(CASE WHEN date_key > CAST('2026-11-09' AS DATE) THEN 1 ELSE 0 END) AS future FROM workorders LIMIT 200",
       "n_queries": 2,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1954,
-      "seconds": 4.8
+      "tokens": 1550,
+      "seconds": 4.0
     },
     {
       "id": "q11",
       "question": "What percentage of work orders are missing a priority?",
       "passed": true,
-      "answer": "**48.52%** of work orders have no priority. That is 282,894 of 583,011 orders. The `dq_priority_missing` flag gives the same count.\n\nCaveat: this covers all orders, including canceled ones. Priority is only recorded on about half of orders, so any breakdown by priority leaves out nearly half the data.",
-      "final_sql": "SELECT COUNT(*) AS total, SUM(CASE WHEN priority IS NULL THEN 1 ELSE 0 END) AS null_pri, SUM(CASE WHEN dq_priority_missing THEN 1 ELSE 0 END) AS flag_pri, ROUND(100.0 * AVG(CASE WHEN priority IS NULL THEN 1 ELSE 0 END), 2) AS pct_null, ROUND(100.0 * AVG(CASE WHEN dq_priority_missing THEN 1 ELSE 0 END), 2) AS pct_flag, ROUND(100.0 * AVG(CASE WHEN priority IS NULL AND NOT is_canceled THEN 1 ELSE 0 END), 2) AS x FROM workorders LIMIT 200",
+      "answer_in_results": true,
+      "answer": "**48.52%** of work orders are missing a priority. That is 282,894 of 583,011 orders. The `dq_priority_missing` flag gives the same count.\n\nCaveat: this figure includes canceled orders. If you exclude them, as the performance-metric rule does, the missing share is about 47% of all orders (that 47% is measured against the full 583,011 total, not just non-canceled orders).",
+      "all_sql": [
+        "SELECT COUNT(*) AS total, SUM(CASE WHEN priority IS NULL THEN 1 ELSE 0 END) AS null_priority, SUM(CASE WHEN dq_priority_missing THEN 1 ELSE 0 END) AS flagged, ROUND(100.0 * AVG(CASE WHEN priority IS NULL THEN 1 ELSE 0 END), 2) AS pct_null, ROUND(100.0 * AVG(CASE WHEN dq_priority_missing THEN 1 ELSE 0 END), 2) AS pct_flag, ROUND(100.0 * AVG(CASE WHEN priority IS NULL AND NOT is_canceled THEN 1 ELSE 0 END), 2) AS pct_null_noncanc FROM workorders LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS total, SUM(CASE WHEN priority IS NULL THEN 1 ELSE 0 END) AS null_priority, SUM(CASE WHEN dq_priority_missing THEN 1 ELSE 0 END) AS flagged, ROUND(100.0 * AVG(CASE WHEN priority IS NULL THEN 1 ELSE 0 END), 2) AS pct_null, ROUND(100.0 * AVG(CASE WHEN dq_priority_missing THEN 1 ELSE 0 END), 2) AS pct_flag, ROUND(100.0 * AVG(CASE WHEN priority IS NULL AND NOT is_canceled THEN 1 ELSE 0 END), 2) AS pct_null_noncanc FROM workorders LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1094,
-      "seconds": 2.4
+      "tokens": 1141,
+      "seconds": 2.9
     },
     {
       "id": "q12",
       "question": "Which work-order category has the most orders?",
       "passed": false,
-      "answer": "**UFA** has the most orders of any named category, with 148,898 work orders. That is about 26% of the 583,011 total. TOA-S&M is next with 74,853.\n\nCaveat: 273,149 orders (about 47%) have no category at all, so that group is larger than any named one. Those orders can't be assigned to a category. The counts above include canceled orders.",
-      "final_sql": "SELECT category, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders GROUP BY category ORDER BY n DESC LIMIT 10",
+      "answer_in_results": true,
+      "answer": "Among orders with a category, **UFA** has the most, at 148,898 orders. Next are TOA-S&M (74,853) and TOA-S&B (24,127).\n\nCaveat: 273,149 orders (about 47% of the total) have no category recorded. That group is larger than any named category. Counts include canceled orders, which are about 3,800 in UFA.",
+      "all_sql": [
+        "SELECT category, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders GROUP BY 1 ORDER BY 2 DESC LIMIT 200"
+      ],
+      "final_sql": "SELECT category, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders GROUP BY 1 ORDER BY 2 DESC LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 840,
-      "seconds": 2.2
+      "tokens": 1011,
+      "seconds": 2.5
     },
     {
       "id": "q13",
       "question": "How many pruning work orders are there in Ward 3?",
       "passed": true,
-      "answer": "There are 14,836 pruning work orders in Ward 3. Of those, 357 were canceled, which leaves 14,479 active orders. The active orders break down as 11,356 closed, 3,047 open and 76 completed but never closed.\n\nCaveat: the 'PRUNING' work type matched exactly. Related work types with different names, if any, aren't counted. Orders with an invalid ward have a NULL ward, so they are left out.",
+      "answer_in_results": true,
+      "answer": "There are 14,836 pruning work orders in Ward 3. That drops to 14,479 if you exclude 357 canceled orders. Of the 14,479, 11,356 are Closed, 3,047 are Open and 76 are Completed but never closed.\n\nCaveat: orders with an invalid ward have a NULL ward, so they aren't counted here.",
+      "all_sql": [
+        "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE NOT is_canceled) AS non_canceled, COUNT(*) FILTER(WHERE lifecycle = 'Open') AS open_ct, COUNT(*) FILTER(WHERE lifecycle = 'Closed') AS closed_ct, COUNT(*) FILTER(WHERE lifecycle = 'Completed') AS completed_ct, COUNT(*) FILTER(WHERE is_canceled) AS canceled FROM workorders WHERE work_type = 'PRUNING' AND ward = 'Ward 3' LIMIT 200"
+      ],
       "final_sql": "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE NOT is_canceled) AS non_canceled, COUNT(*) FILTER(WHERE lifecycle = 'Open') AS open_ct, COUNT(*) FILTER(WHERE lifecycle = 'Closed') AS closed_ct, COUNT(*) FILTER(WHERE lifecycle = 'Completed') AS completed_ct, COUNT(*) FILTER(WHERE is_canceled) AS canceled FROM workorders WHERE work_type = 'PRUNING' AND ward = 'Ward 3' LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1092,
-      "seconds": 2.9
+      "tokens": 1065,
+      "seconds": 2.5
     },
     {
       "id": "q14",
       "question": "What is the median days to close for closed orders in each fiscal year?",
       "passed": true,
-      "answer": "Median days to close for Closed orders, grouped by the fiscal year the order was initiated:\n\n| Fiscal year | Closed orders | Median days to close |\n|---|---|---|\n| FY2023 | 79,609 | 28.1 |\n| FY2024 | 82,147 | 84.1 |\n| FY2025 | 84,215 | 63.2 |\n| FY2026 | 73,785 | 7.9 |\n| FY2027 | 6,169 | 0.15 |\n\nCaveat: the later years aren't comparable with the earlier ones. Orders from FY2026 and FY2027 have had less time to close, and the quick closers are the ones that appear. That pulls their medians down. FY2027 (from Oct 2026) is a partial year, and its median is under a day. Work mix also varies by year, which can shift the medians.",
+      "answer_in_results": true,
+      "answer": "Median days to close for Closed orders, grouped by the fiscal year the order was initiated:\n\n| Fiscal year | Closed orders | Median days |\n|---|---|---|\n| FY2023 | 79,609 | 28.1 |\n| FY2024 | 82,147 | 84.1 |\n| FY2025 | 84,215 | 63.2 |\n| FY2026 | 73,785 | 7.9 |\n| FY2027 | 6,169 | 0.15 |\n\nCaveat: the later years are not directly comparable with the earlier ones. Recent orders have had less time to close, so only the quick ones are closed so far. This pulls the FY2026 and FY2027 medians down. FY2027 only covers orders initiated from Oct 2026 and has just 6,169 orders. The FY2027 figure also depends on the extract date, which is 9 Nov 2026. The table also holds orders dated up to 2026-11-09, so some of these dates may be wrong.",
+      "all_sql": [
+        "SELECT d.fiscal_year, COUNT(*) AS n, MEDIAN(w.cycle_days) AS med_days, AVG(w.cycle_days) AS avg_days FROM workorders AS w JOIN dates AS d ON w.date_key = d.date_key WHERE w.lifecycle = 'Closed' AND NOT w.is_canceled AND NOT w.cycle_days IS NULL GROUP BY 1 ORDER BY 1 LIMIT 200"
+      ],
       "final_sql": "SELECT d.fiscal_year, COUNT(*) AS n, MEDIAN(w.cycle_days) AS med_days, AVG(w.cycle_days) AS avg_days FROM workorders AS w JOIN dates AS d ON w.date_key = d.date_key WHERE w.lifecycle = 'Closed' AND NOT w.is_canceled AND NOT w.cycle_days IS NULL GROUP BY 1 ORDER BY 1 LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1167,
+      "tokens": 1212,
       "seconds": 3.7
     },
     {
       "id": "q15",
       "question": "Among work types with at least 1,000 closed orders, which has the longest median days to close?",
       "passed": false,
-      "answer": "**PLANTING** has the longest median time to close, at about 385 days. That's across 18,889 closed orders. The next longest is SIDEWALK REPAIR AM at about 366 days (1,844 orders), followed by WARRANTY at about 186 days.\n\nCaveat: this counts only Closed, non-canceled orders, because `cycle_days` exists only for those. Orders that were completed but never formally closed are left out, so these medians may understate the real time to finish the work.",
-      "final_sql": "SELECT work_type, COUNT(*) AS n, MEDIAN(cycle_days) AS med, AVG(cycle_days) AS avg_days FROM workorders WHERE lifecycle = 'Closed' AND NOT is_canceled AND NOT cycle_days IS NULL GROUP BY 1 HAVING COUNT(*) >= 1000 ORDER BY med DESC LIMIT 10",
-      "n_queries": 1,
+      "answer_in_results": true,
+      "answer": "**PLANTING** has the longest median time to close, at about 385 days across 18,889 closed orders. Next are SIDEWALK REPAIR AM (about 366 days, 1,844 orders), WARRANTY (about 186 days) and PRUNING (about 185 days).\n\nCaveat: I counted only closed, non-canceled orders that have a `cycle_days` value. Four closed orders had no `cycle_days` and were left out. Several of the runner-up work types have just over 1,800 closed orders, so their medians rest on smaller samples.",
+      "all_sql": [
+        "SELECT work_type, COUNT(*) AS n, MEDIAN(cycle_days) AS med, AVG(cycle_days) AS avg_d FROM workorders WHERE lifecycle = 'Closed' AND NOT is_canceled AND NOT cycle_days IS NULL GROUP BY 1 HAVING COUNT(*) >= 1000 ORDER BY med DESC LIMIT 5",
+        "SELECT COUNT(*) AS closed, COUNT(cycle_days) AS with_cycle, SUM(CAST(is_canceled AS INT)) AS canc FROM workorders WHERE lifecycle = 'Closed' LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS closed, COUNT(cycle_days) AS with_cycle, SUM(CAST(is_canceled AS INT)) AS canc FROM workorders WHERE lifecycle = 'Closed' LIMIT 200",
+      "n_queries": 2,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1242,
-      "seconds": 2.6
+      "tokens": 1489,
+      "seconds": 3.0
     },
     {
       "id": "q16",
       "question": "How many vendor utility marking orders are there, and what share of them are completed but never closed (percent)?",
       "passed": false,
-      "answer": "There are 202,569 vendor utility marking orders. Of these, 200,745 (99.10%) are completed but never closed. Only 25 are closed and 1,799 are still open. None are canceled.\n\nCaveat: because almost all of these orders stop at \"Completed\", closure rates and time-to-close figures for this work type rest on very few orders. They also pull down overall closure rates, since these orders make up about a third of all work orders.",
-      "final_sql": "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE is_canceled) AS canceled, COUNT(*) FILTER(WHERE lifecycle = 'Completed') AS completed, COUNT(*) FILTER(WHERE lifecycle = 'Closed') AS closed, COUNT(*) FILTER(WHERE lifecycle = 'Open') AS open_, COUNT(*) FILTER(WHERE lifecycle = 'Unknown') AS unk, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND NOT is_canceled) AS completed_nc, COUNT(*) FILTER(WHERE NOT is_canceled) AS noncanceled, COUNT(*) FILTER(WHERE dq_completed_never_closed) AS dqflag FROM workorders WHERE work_type = 'VENDOR UTILITY MARKING' LIMIT 200",
+      "answer_in_results": false,
+      "answer": "There are 202,569 vendor utility marking orders. Of these, 200,745 are completed but never closed, which is 99.1% (200,745 / 202,569).\n\nThe other orders are 1,799 still open and 25 closed. None are canceled.",
+      "all_sql": [
+        "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE is_canceled) AS canceled, COUNT(*) FILTER(WHERE NOT is_canceled) AS noncanceled, COUNT(*) FILTER(WHERE lifecycle = 'Completed') AS completed, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND NOT is_canceled) AS completed_nc, COUNT(*) FILTER(WHERE lifecycle = 'Closed') AS closed, COUNT(*) FILTER(WHERE lifecycle = 'Open') AS open, COUNT(*) FILTER(WHERE lifecycle = 'Unknown') AS unk, COUNT(*) FILTER(WHERE dq_completed_never_closed) AS dqflag FROM workorders WHERE work_type = 'VENDOR UTILITY MARKING' LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE is_canceled) AS canceled, COUNT(*) FILTER(WHERE NOT is_canceled) AS noncanceled, COUNT(*) FILTER(WHERE lifecycle = 'Completed') AS completed, COUNT(*) FILTER(WHERE lifecycle = 'Completed' AND NOT is_canceled) AS completed_nc, COUNT(*) FILTER(WHERE lifecycle = 'Closed') AS closed, COUNT(*) FILTER(WHERE lifecycle = 'Open') AS open, COUNT(*) FILTER(WHERE lifecycle = 'Unknown') AS unk, COUNT(*) FILTER(WHERE dq_completed_never_closed) AS dqflag FROM workorders WHERE work_type = 'VENDOR UTILITY MARKING' LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 1413,
-      "seconds": 3.2
+      "tokens": 1350,
+      "seconds": 2.9
     },
     {
       "id": "q17",
       "question": "How many work orders have coordinates outside DC?",
       "passed": true,
-      "answer": "4,642 work orders (about 0.8% of the 583,011 total) have the coordinates-outside-DC data-quality flag set.\n\nCaveat: all 4,642 have null lat/lon. The flag therefore appears to mark missing or invalid coordinates, not points that fall outside DC's boundary. The remaining coordinates all lie within DC's range.",
-      "final_sql": "SELECT COUNT(*) FILTER(WHERE dq_coords_outside_dc) AS flagged, COUNT(*) FILTER(WHERE dq_coords_outside_dc AND NOT is_canceled) AS flagged_noncanceled, COUNT(*) AS total, COUNT(*) FILTER(WHERE lat IS NULL OR lon IS NULL) AS null_coords, COUNT(*) FILTER(WHERE dq_coords_outside_dc AND lat BETWEEN 38.79 AND 38.996 AND lon BETWEEN -77.12 AND -76.909) AS flagged_in_range FROM workorders LIMIT 200",
-      "n_queries": 1,
+      "answer_in_results": true,
+      "answer": "**4,642 work orders** (about 0.8% of the 583,011 total) are flagged as having coordinates outside DC. 4,639 of them are not canceled.\n\nCaveat: all 4,642 flagged orders have NULL lat/lon. The out-of-bounds values appear to have been blanked out, so I can't see where they actually were. Every remaining coordinate falls within DC's bounds.",
+      "all_sql": [
+        "SELECT COUNT(*) FILTER(WHERE dq_coords_outside_dc) AS flagged, COUNT(*) AS total, COUNT(*) FILTER(WHERE dq_coords_outside_dc AND NOT is_canceled) AS flagged_noncanceled, COUNT(*) FILTER(WHERE lat IS NULL OR lon IS NULL) AS null_coords, MIN(lat), MAX(lat), MIN(lon), MAX(lon) FROM workorders LIMIT 200",
+        "SELECT COUNT(*) FILTER(WHERE dq_coords_outside_dc AND lat IS NULL) AS both_flag_null, COUNT(*) FILTER(WHERE dq_coords_outside_dc AND NOT lat IS NULL) AS flag_with_coords FROM workorders LIMIT 200"
+      ],
+      "final_sql": "SELECT COUNT(*) FILTER(WHERE dq_coords_outside_dc AND lat IS NULL) AS both_flag_null, COUNT(*) FILTER(WHERE dq_coords_outside_dc AND NOT lat IS NULL) AS flag_with_coords FROM workorders LIMIT 200",
+      "n_queries": 2,
       "n_failed_queries": 0,
-      "steps": 2,
-      "tokens": 1244,
-      "seconds": 3.2
+      "steps": 3,
+      "tokens": 2015,
+      "seconds": 3.9
     },
     {
       "id": "q18",
       "question": "How many open orders does each priority level have, including missing priority?",
       "passed": true,
-      "answer": "Open orders by priority, excluding the 2 open orders flagged as canceled:\n\n| Priority | Open orders |\n|---|---|\n| 1 (highest) | 77 |\n| 2 | 45 |\n| 3 | 25,709 |\n| 4 | 3,304 |\n| 5 | 546 |\n| Missing | 9,490 |\n\nThat is 39,171 open orders in total. Priority 3 accounts for about two-thirds of them, and about a quarter have no priority.\n\nCaveat: the 2 canceled orders still had lifecycle = 'Open', which is inconsistent. Both were priority 3, so counting them would make that row 25,711.",
+      "answer_in_results": true,
+      "answer": "Open orders by priority, excluding canceled orders:\n\n| Priority | Open orders |\n|---|---|\n| 1 (highest) | 77 |\n| 2 | 45 |\n| 3 | 25,709 |\n| 4 | 3,304 |\n| 5 | 546 |\n| Missing | 9,490 |\n\nThat makes 39,171 open orders in total. Priority 3 holds about two-thirds of them, and about 24% have no priority.\n\nCaveat: two priority 3 orders have lifecycle 'Open' but are also flagged as canceled. I excluded them, in line with the rule that canceled orders stay out of performance metrics. Counting them would make priority 3 show 25,711.",
+      "all_sql": [
+        "SELECT priority, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders WHERE lifecycle = 'Open' GROUP BY priority ORDER BY priority LIMIT 200"
+      ],
       "final_sql": "SELECT priority, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders WHERE lifecycle = 'Open' GROUP BY priority ORDER BY priority LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 862,
-      "seconds": 3.1
+      "tokens": 886,
+      "seconds": 3.2
     },
     {
       "id": "q19",
       "question": "On which weekday are the most work orders initiated?",
       "passed": false,
-      "answer": "Wednesday has the most work orders initiated, with 113,095. Tuesday is close behind at 112,748, and Thursday has 109,813. Saturday and Sunday are far lower, at about 19,000 and 18,000.\n\nCaveat: Wednesday and Tuesday are almost tied. With canceled orders excluded, Wednesday (110,603) is only just ahead of Tuesday (110,598). The ranking at the top is therefore very sensitive to how you count.",
+      "answer_in_results": true,
+      "answer": "Wednesday has the most work orders initiated, with 113,095. Tuesday is close behind at 112,748, then Thursday at 109,813. Weekends are far lower, at about 18,000\u201319,000 each.\n\nCaveat: Wednesday and Tuesday are nearly tied. If you exclude canceled orders, the two are essentially level (110,603 vs 110,598). About 35% of orders are vendor utility markings, so that work type may shape the weekday pattern.",
+      "all_sql": [
+        "SELECT d.weekday, COUNT(*) AS n, SUM(CASE WHEN w.is_canceled THEN 0 ELSE 1 END) AS n_noncanceled FROM workorders AS w JOIN dates AS d ON w.date_key = d.date_key GROUP BY 1 ORDER BY 2 DESC LIMIT 200"
+      ],
       "final_sql": "SELECT d.weekday, COUNT(*) AS n, SUM(CASE WHEN w.is_canceled THEN 0 ELSE 1 END) AS n_noncanceled FROM workorders AS w JOIN dates AS d ON w.date_key = d.date_key GROUP BY 1 ORDER BY 2 DESC LIMIT 200",
       "n_queries": 1,
       "n_failed_queries": 0,
       "steps": 2,
-      "tokens": 935,
+      "tokens": 934,
       "seconds": 2.5
     },
     {
       "id": "q20",
       "question": "How many tree removal orders were initiated in FY2025?",
       "passed": false,
-      "answer": "In FY2025 (Oct 2024\u2013Sep 2025), 3,358 orders had the work type \"TREE REMOVAL\". Of those, 3,266 were not canceled.\n\nTwo other tree-removal work types also exist. \"STORM (TREE REMOVAL)\" had 180 orders and \"TREE REMOVAL (ELM - DED)\" had 55. Counting all three gives 3,593 orders, or 3,498 excluding canceled ones.\n\nCaveat: I counted only work types with \"tree removal\" in the name. \"STUMP REMOVAL\" and \"STORM (HAZARD PRUNE)\" are separate work types and are not included.",
-      "final_sql": "SELECT w.work_type, COUNT(*) AS n, COUNT(*) FILTER(WHERE NOT is_canceled) AS n_noncanceled FROM workorders AS w JOIN dates AS d USING (date_key) WHERE d.fiscal_year = 2025 AND w.work_type IN ('TREE REMOVAL', 'STORM (TREE REMOVAL)', 'TREE REMOVAL (ELM - DED)') GROUP BY 1 LIMIT 200",
+      "answer_in_results": true,
+      "answer": "In FY2025 (Oct 2024\u2013Sep 2025), 3,358 orders were initiated with the work type \"TREE REMOVAL\". That count includes 92 canceled orders, which leaves 3,266 active ones. Two related types add more: \"STORM (TREE REMOVAL)\" with 180 orders and \"TREE REMOVAL (ELM - DED)\" with 55. All three together come to 3,593.\n\nCaveat: \"tree removal\" could mean just the main work type or all three. I excluded stump removal, hazard pruning and tree trimming.",
+      "all_sql": [
+        "SELECT work_type, COUNT(*) AS n FROM workorders WHERE work_type ILIKE '%tree%' OR work_type ILIKE '%removal%' OR work_type ILIKE '%hazard%' GROUP BY 1 ORDER BY 2 DESC LIMIT 200",
+        "SELECT w.work_type, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders AS w JOIN dates AS d USING (date_key) WHERE d.fiscal_year = 2025 AND w.work_type IN ('TREE REMOVAL', 'STORM (TREE REMOVAL)', 'TREE REMOVAL (ELM - DED)') GROUP BY 1 LIMIT 200"
+      ],
+      "final_sql": "SELECT w.work_type, COUNT(*) AS n, SUM(CASE WHEN is_canceled THEN 1 ELSE 0 END) AS canceled FROM workorders AS w JOIN dates AS d USING (date_key) WHERE d.fiscal_year = 2025 AND w.work_type IN ('TREE REMOVAL', 'STORM (TREE REMOVAL)', 'TREE REMOVAL (ELM - DED)') GROUP BY 1 LIMIT 200",
       "n_queries": 2,
       "n_failed_queries": 0,
       "steps": 3,
-      "tokens": 2988,
-      "seconds": 4.8
+      "tokens": 2938,
+      "seconds": 4.6
     }
   ]
 }

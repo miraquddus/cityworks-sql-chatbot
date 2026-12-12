@@ -4,6 +4,13 @@
 name: eval
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:   # re-score automatically when the agent, prompt or test questions change
+      - "src/sqlbot/agent.py"
+      - "src/sqlbot/schema.py"
+      - "eval/questions.json"
+      - ".github/workflows/eval.yml"
 permissions:
   contents: write
 jobs:
